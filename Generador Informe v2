@@ -1,0 +1,194 @@
+from docx import Document
+from tkinter import *
+from tkinter import ttk, messagebox, filedialog
+from datetime import datetime
+import os
+import re
+
+class GeneradorInformes:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Generador de Informes Word")
+        self.root.geometry("600x700")
+        self.root.configure(bg='#f0f0f0')
+        
+        # Variables
+        self.ruta_plantilla = StringVar()
+        self.ruta_destino = StringVar()
+        
+        self.crear_interfaz()
+    
+    def crear_interfaz(self):
+        # Frame principal
+        main_frame = Frame(self.root, bg='#f0f0f0', padx=20, pady=20)
+        main_frame.pack(fill=BOTH, expand=True)
+        
+        # Título
+        titulo = Label(main_frame, text="GENERADOR DE INFORMES DE CONFORMIDAD - UAT", 
+                      font=("Arial", 16, "bold"), bg='#f0f0f0', fg='#2c3e50')
+        titulo.pack(pady=(0, 20))
+        
+        # Sección de archivos
+        frame_archivos = LabelFrame(main_frame, text="Configuración de Archivos", 
+                                   font=("Arial", 10, "bold"), bg='#f0f0f0')
+        frame_archivos.pack(fill=X, pady=(0, 15))
+        
+        # Plantilla
+        Label(frame_archivos, text="Plantilla Word:", bg='#f0f0f0').grid(row=0, column=0, sticky=W, padx=5, pady=5)
+        Entry(frame_archivos, textvariable=self.ruta_plantilla, width=50).grid(row=0, column=1, padx=5, pady=5)
+        Button(frame_archivos, text="Seleccionar", command=self.seleccionar_plantilla).grid(row=0, column=2, padx=5, pady=5)
+        
+        # Destino
+        Label(frame_archivos, text="Carpeta Destino:", bg='#f0f0f0').grid(row=1, column=0, sticky=W, padx=5, pady=5)
+        Entry(frame_archivos, textvariable=self.ruta_destino, width=50).grid(row=1, column=1, padx=5, pady=5)
+        Button(frame_archivos, text="Seleccionar", command=self.seleccionar_destino).grid(row=1, column=2, padx=5, pady=5)
+        
+        # Sección de datos
+        frame_datos = LabelFrame(main_frame, text="Datos del Informe", 
+                                font=("Arial", 10, "bold"), bg='#f0f0f0')
+        frame_datos.pack(fill=X, pady=(0, 15))
+        
+        # Campos de entrada
+        campos = [
+            ("NOMBRE_SERVICIO", "Nombre del Servicio*:"),
+            ("N°ENTREGABLE", "N° del Entregable:"),
+            ("NOMBRE_LOCADOR", "Nombre del locador*:"),
+            ("N°SINAD", "N° SINAD"),
+            ("N°IT", "N° Informe Técnico del requerimiento"),
+            ("N°OS", "N° Orden de Servicio"),
+            ("PLAZO_OS", "Plazo Total de OS (dias)"),
+            ("PLAZO_ENTREGABLE", "Plazo del entregable (días)"),
+            ("FECHA_NOT_OS", "Fecha de Notificación de OS"),
+            ("FECHA_INICIO_OS", "Fecha de Inicio de OS"),
+            ("FECHA_ENTREGABLE", "Fecha de entrega del producto"),
+            ("FECHA_LIMITE_ENTREGABLE", "Fecha de limite del entregable"),
+            ("NOMBRE_CARTA", "Nombre de la Carta"),
+            ("INFORME_TECNICO", "Informe Técnico del entregable"),
+            ("MONTO_TOTAL_OS", "Monto total del Servicio:"),
+            ("MONTO_ENTREGABLE", "Monto por armada"),
+
+        ]
+        
+        self.entries = {}
+        for i, (key, label) in enumerate(campos):
+            Label(frame_datos, text=label, bg='#f0f0f0').grid(row=i, column=0, sticky=W, padx=5, pady=2)
+            entry = Entry(frame_datos, width=40)
+            entry.grid(row=i, column=1, padx=5, pady=2)
+            self.entries[key] = entry
+        
+
+        
+        # Botones
+        frame_botones = Frame(main_frame, bg='#f0f0f0')
+        frame_botones.pack(pady=20)
+        
+        btn_generar = Button(frame_botones, text="Generar Informe", 
+                           command=self.generar_informe, bg='#3498db', fg='white',
+                           font=("Arial", 12, "bold"), padx=20)
+        btn_generar.pack(side=LEFT, padx=10)
+        
+        btn_limpiar = Button(frame_botones, text="Limpiar Campos", 
+                           command=self.limpiar_campos, bg='#95a5a6', fg='white',
+                           font=("Arial", 12), padx=20)
+        btn_limpiar.pack(side=LEFT, padx=10)
+        
+        # Estado
+        self.label_estado = Label(main_frame, text="Listo para generar informes", 
+                                 bg='#f0f0f0', fg='#27ae60', font=("Arial", 10))
+        self.label_estado.pack(pady=10)
+    
+    def seleccionar_plantilla(self):
+        ruta = filedialog.askopenfilename(
+            title="Seleccionar plantilla",
+            filetypes=[("Word files", "*.docx"), ("All files", "*.*")]
+        )
+        if ruta:
+            self.ruta_plantilla.set(ruta)
+    
+    def seleccionar_destino(self):
+        ruta = filedialog.askdirectory(title="Seleccionar carpeta destino")
+        if ruta:
+            self.ruta_destino.set(ruta)
+    
+    def limpiar_campos(self):
+        for entry in self.entries.values():
+            entry.delete(0, END)
+        self.text_descripcion.delete(1.0, END)
+        self.text_observaciones.delete(1.0, END)
+        self.label_estado.config(text="Campos limpiados", fg='#3498db')
+        
+    def reemplazar_en_parrafo(self, paragraph, datos):
+        # Reemplazo a nivel de runs
+        texto_completo = "".join(run.text for run in paragraph.runs)
+        for key, value in datos.items():
+            marcador = f"<<{key}>>"
+            if marcador in texto_completo:
+                texto_completo = texto_completo.replace(marcador, value)
+                # Borrar runs originales
+                for run in paragraph.runs:
+                    run.text = ""
+                # Escribir de nuevo en el primer run (se conserva estilo del primer run)
+                paragraph.runs[0].text = texto_completo
+
+    def generar_informe(self):
+        try:
+            # Validar campos obligatorios
+            if not self.ruta_plantilla.get():
+                messagebox.showerror("Error", "Selecciona una plantilla")
+                return
+            
+                       
+            # Obtener datos
+            datos = {
+                "NOMBRE_SERVICIO": self.entries['NOMBRE_SERVICIO'].get(),
+                "N°ENTREGABLE": self.entries['N°ENTREGABLE'].get(),
+                "NOMBRE_LOCADOR": self.entries['NOMBRE_LOCADOR'].get(),
+                "N°SINAD": self.entries['N°SINAD'].get(),
+                "N°IT": self.entries['N°IT'].get(),
+                "N°OS": self.entries['N°OS'].get(),
+                "PLAZO_OS": self.entries['PLAZO_OS'].get(),
+                "PLAZO_ENTREGABLE": self.entries['PLAZO_ENTREGABLE'].get(),
+                "FECHA_NOT_OS": self.entries['FECHA_NOT_OS'].get(),
+                "FECHA_INICIO_OS": self.entries['FECHA_INICIO_OS'].get(),
+                "FECHA_ENTREGABLE": self.entries['FECHA_ENTREGABLE'].get(),
+                "FECHA_LIMITE_ENTREGABLE": self.entries['FECHA_LIMITE_ENTREGABLE'].get(),
+                "NOMBRE_CARTA": self.entries['NOMBRE_CARTA'].get(),
+                "INFORME_TECNICO": self.entries['INFORME_TECNICO'].get(),
+                "MONTO_TOTAL_OS": self.entries['MONTO_TOTAL_OS'].get(),
+                "MONTO_ENTREGABLE": self.entries['MONTO_ENTREGABLE'].get(),
+            }
+            
+            # Cargar plantilla
+            doc = Document(self.ruta_plantilla.get())
+            
+            # Reemplazar en párrafos
+            for paragraph in doc.paragraphs:
+                self.reemplazar_en_parrafo(paragraph, datos)
+
+            # Reemplazar en tablas
+            for table in doc.tables:
+                for row in table.rows:
+                    for cell in row.cells:
+                        for paragraph in cell.paragraphs:
+                            self.reemplazar_en_parrafo(paragraph, datos)
+
+
+            # Guardar archivo
+            destino = self.ruta_destino.get() or os.path.dirname(self.ruta_plantilla.get())
+            nombre_archivo = f"Informe_{datos['NOMBRE_LOCADOR']}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
+            ruta_completa = os.path.join(destino, nombre_archivo)
+            
+            doc.save(ruta_completa)
+            
+            self.label_estado.config(text=f"✓ Informe generado: {nombre_archivo}", fg='#27ae60')
+            messagebox.showinfo("Éxito", f"Informe generado exitosamente:\n{nombre_archivo}")
+            
+        except Exception as e:
+            self.label_estado.config(text="✗ Error al generar informe", fg='#e74c3c')
+            messagebox.showerror("Error", f"No se pudo generar el informe:\n{str(e)}")
+
+# Ejecutar aplicación
+if __name__ == "__main__":
+    root = Tk()
+    app = GeneradorInformes(root)
+    root.mainloop()
